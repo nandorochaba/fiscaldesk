@@ -1,4 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import WebSocket from "ws";
+if (typeof globalThis.WebSocket === "undefined") {
+  globalThis.WebSocket = WebSocket as unknown as typeof globalThis.WebSocket;
+}
 import { describe, expect, it } from "vitest";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
