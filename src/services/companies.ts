@@ -41,6 +41,10 @@ export async function listAnalysts(): Promise<Array<Pick<Profile, "id" | "nome" 
   return (data ?? []) as Array<Pick<Profile, "id" | "nome" | "papel">>;
 }
 
+export function sanitizeSearchTerm(raw: string): string {
+  return raw.trim().replace(/[,()\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
+}
+
 export async function listCompanies(filters: CompanyListFilters = {}): Promise<PaginatedCompanies> {
   const supabase = createSupabaseServerClient();
   const page = Math.max(1, filters.page ?? 1);
@@ -56,7 +60,7 @@ export async function listCompanies(filters: CompanyListFilters = {}): Promise<P
     );
 
   if (filters.q && filters.q.trim().length > 0) {
-    const term = filters.q.trim().replace(/,/g, " ");
+    const term = sanitizeSearchTerm(filters.q);
     query = query.or(
       `razao_social.ilike.%${term}%,cnpj.ilike.%${term}%,segmento.ilike.%${term}%`
     );
