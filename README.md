@@ -123,6 +123,8 @@ As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
 - **Separação de chaves**: `SUPABASE_SERVICE_ROLE_KEY` nunca é exposta ao navegador e é usada somente em scripts de provisionamento e na suíte de testes de integração RLS.
 - **Auditoria contínua**: operações críticas (criação, edição, entrega, classificação, geração em lote e simulação de alertas) são registradas em `audit_events`.
 - **Neutralização de CSV Injection**: valores exportados em `/api/relatorios/export` iniciados por `=`, `+`, `-` ou `@` são escapados automaticamente.
+- **Headers HTTP e proteção de borda (`next.config.mjs`)**: aplicação configurada com `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` e rate limiting em login/exportação.
+- **Política completa**: consulte [`SECURITY.md`](SECURITY.md) para detalhes de arquitetura de segurança, RLS, secrets, limitações residuais e divulgação responsável.
 
 ---
 

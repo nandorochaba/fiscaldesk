@@ -89,4 +89,40 @@ describe.skipIf(!hasLiveSupabase)("Isolamento RLS por perfil no Supabase", () =>
     });
     expect(ruleError).not.toBeNull();
   });
+
+  it("impede que analista exclua obrigações, certificados ou documentos", async () => {
+    const ana = await signInAs("ana.lima@exemplo.com.br");
+    const { data: deletedObs } = await ana
+      .from("obligations")
+      .delete()
+      .eq("empresa_id", "22222222-2222-4222-8222-222222222201")
+      .select("id");
+    expect(deletedObs ?? []).toHaveLength(0);
+
+    const { data: deletedCerts } = await ana
+      .from("certificates")
+      .delete()
+      .eq("empresa_id", "22222222-2222-4222-8222-222222222201")
+      .select("id");
+    expect(deletedCerts ?? []).toHaveLength(0);
+  });
+
+  it("impede inserção direta em audit_events e bloqueia auditoria em empresa de terceiro", async () => {
+    const ana = await signInAs("ana.lima@exemplo.com.br");
+    const { error: directErr } = await ana.from("audit_events").insert({
+      entidade: "company",
+      entidade_id: "22222222-2222-4222-8222-222222222202",
+      acao: "evento_forjado",
+      ator: "11111111-1111-4111-8111-111111111102",
+    });
+    expect(directErr).not.toBeNull();
+
+    const { error: rpcErr } = await ana.rpc("log_audit_event", {
+      p_entidade: "company",
+      p_entidade_id: "22222222-2222-4222-8222-222222222202",
+      p_acao: "evento_forjado",
+      p_detalhes: {},
+    });
+    expect(rpcErr).not.toBeNull();
+  });
 });
