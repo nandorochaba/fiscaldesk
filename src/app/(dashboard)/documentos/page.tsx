@@ -1,26 +1,63 @@
 import type { Metadata } from "next";
-import { FileText } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
+import { DocumentsClient } from "@/features/documents/components/documents-client";
+import { canPerformAction } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
+import { listAllScopedCompanies } from "@/services/companies";
+import { listDocuments } from "@/services/documents";
+import type { DocumentOrigin, DocumentStatus, DocumentType } from "@/types/database";
 
 export const metadata: Metadata = { title: "Documentos" };
 
-export default async function DocumentosPage() {
-  await requireAuthenticatedProfile("documents");
+interface DocumentosPageProps {
+  searchParams?: {
+    q?: string;
+    empresa_id?: string;
+    tipo?: string;
+    origem?: string;
+    status?: string;
+    page?: string;
+  };
+}
+
+export default async function DocumentosPage({ searchParams }: DocumentosPageProps) {
+  const profile = await requireAuthenticatedProfile("documents");
+
+  const q = searchParams?.q ?? "";
+  const empresaId = searchParams?.empresa_id ?? "";
+  const tipo = (searchParams?.tipo ?? "") as DocumentType | "";
+  const origem = (searchParams?.origem ?? "") as DocumentOrigin | "";
+  const status = (searchParams?.status ?? "") as DocumentStatus | "";
+  const page = Number(searchParams?.page ?? "1") || 1;
+
+  const [paginated, companies] = await Promise.all([
+    listDocuments({
+      q,
+      empresa_id: empresaId || undefined,
+      tipo,
+      origem,
+      status,
+      page,
+      pageSize: 10,
+    }),
+    listAllScopedCompanies(),
+  ]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">Documentos</h1>
-        <p className="text-sm text-ink-secondary">
-          Caixa de entrada documental e fluxo de classificação e lançamento.
-        </p>
-      </div>
-      <EmptyState
-        icon={<FileText className="h-5 w-5" />}
-        title="Módulo planejado para a Fase 4"
-        description="A caixa de entrada de documentos com classificação assistida e controle de etapas será disponibilizada na Fase 4."
-      />
-    </div>
+    <DocumentsClient
+      items={paginated.items}
+      total={paginated.total}
+      page={paginated.page}
+      pageSize={paginated.pageSize}
+      summary={paginated.summary}
+      companies={companies}
+      canWrite={canPerformAction(profile, "documents:write")}
+      initialFilters={{
+        q,
+        empresa_id: empresaId,
+        tipo,
+        origem,
+        status,
+      }}
+    />
   );
 }
