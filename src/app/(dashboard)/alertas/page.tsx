@@ -1,26 +1,59 @@
 import type { Metadata } from "next";
-import { Bell } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
+import { AlertsClient } from "@/features/alerts/components/alerts-client";
+import { canPerformAction } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
+import { listAlerts } from "@/services/alerts";
+import { listAllScopedCompanies } from "@/services/companies";
+import type { AlertChannel, AlertStatus } from "@/types/database";
 
 export const metadata: Metadata = { title: "Alertas" };
 
-export default async function AlertasPage() {
-  await requireAuthenticatedProfile("alerts");
+interface AlertasPageProps {
+  searchParams?: {
+    q?: string;
+    empresa_id?: string;
+    canal?: string;
+    status?: string;
+    page?: string;
+  };
+}
+
+export default async function AlertasPage({ searchParams }: AlertasPageProps) {
+  const profile = await requireAuthenticatedProfile("alerts");
+
+  const q = searchParams?.q ?? "";
+  const empresaId = searchParams?.empresa_id ?? "";
+  const canal = (searchParams?.canal ?? "") as AlertChannel | "";
+  const status = (searchParams?.status ?? "") as AlertStatus | "";
+  const page = Number(searchParams?.page ?? "1") || 1;
+
+  const [paginated, companies] = await Promise.all([
+    listAlerts({
+      q,
+      empresa_id: empresaId || undefined,
+      canal,
+      status,
+      page,
+      pageSize: 10,
+    }),
+    listAllScopedCompanies(),
+  ]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">Alertas</h1>
-        <p className="text-sm text-ink-secondary">
-          Regras de notificação operacional e simulação controlada de envios.
-        </p>
-      </div>
-      <EmptyState
-        icon={<Bell className="h-5 w-5" />}
-        title="Módulo planejado para a Fase 5"
-        description="A geração de alertas por regra, prévia de mensagens e simulação de processamento será disponibilizada na Fase 5."
-      />
-    </div>
+    <AlertsClient
+      items={paginated.items}
+      total={paginated.total}
+      page={paginated.page}
+      pageSize={paginated.pageSize}
+      summary={paginated.summary}
+      companies={companies}
+      canWrite={canPerformAction(profile, "alerts:write")}
+      initialFilters={{
+        q,
+        empresa_id: empresaId,
+        canal,
+        status,
+      }}
+    />
   );
 }
