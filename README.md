@@ -1,112 +1,319 @@
 # FiscalDesk
 
-Sistema web full-stack para gestão de obrigações fiscais, certificados digitais, entrada documental e acompanhamento operacional de escritórios de contabilidade.
+Sistema web full-stack para gestão de obrigações fiscais, certificados digitais, entrada de documentos, alertas operacionais e indicadores gerenciais de escritórios de contabilidade.
 
-> Projeto de portfólio desenvolvido com dados 100% fictícios e foco em arquitetura modular, segurança com Row Level Security (RLS) no PostgreSQL e experiência de uso voltada à produtividade.
+Projeto desenvolvido para portfólio profissional com arquitetura de produto SaaS, autenticação real, controle de acesso por perfil em banco de dados (Row Level Security), regras de negócio isoladas e testes automatizados. Todos os dados utilizados no sistema são 100% fictícios e claramente identificados como demonstrativos.
 
-## Problema que resolve
+---
 
-Escritórios de contabilidade lidam diariamente com dezenas de empresas distribuídas entre diferentes regimes tributários (Simples Nacional, Lucro Presumido, Lucro Real e MEI), prazos recorrentes por competência, vencimento de certificados digitais e recebimento fragmentado de documentos. Quando esse controle depende de planilhas isoladas e mensagens dispersas, atrasos passam despercebidos, a carga dos analistas fica desequilibrada e a visibilidade gerencial se perde.
+## Sumário
 
-O **FiscalDesk** centraliza a rotina fiscal em uma única plataforma com controle de acesso por perfil (Administrador, Analista e Cliente), histórico de auditoria e indicadores baseados diretamente no banco de dados.
+1. [Problema que o sistema resolve](#1-problema-que-o-sistema-resolve)
+2. [Processo de criação](#2-processo-de-criação)
+3. [Funcionalidades implementadas](#3-funcionalidades-implementadas)
+4. [Tecnologias utilizadas](#4-tecnologias-utilizadas)
+5. [Arquitetura](#5-arquitetura)
+6. [Modelo de dados](#6-modelo-de-dados)
+7. [Estratégia de segurança](#7-estratégia-de-segurança)
+8. [Estrutura de diretórios](#8-estrutura-de-diretórios)
+9. [Como executar localmente](#9-como-executar-localmente)
+10. [Configuração do Supabase](#10-configuração-do-supabase)
+11. [Variáveis de ambiente](#11-variáveis-de-ambiente)
+12. [Credenciais de demonstração](#12-credenciais-de-demonstração)
+13. [Testes e CI](#13-testes-e-ci)
+14. [Publicação e capturas de tela](#14-publicação-e-capturas-de-tela)
+15. [Decisões técnicas](#15-decisões-técnicas)
+16. [Limitações conhecidas](#16-limitações-conhecidas)
+17. [Evoluções futuras](#17-evoluções-futuras)
 
-## Stack utilizada
+---
 
-- **Frontend:** Next.js 14 (App Router), React 18, TypeScript (`strict`), Tailwind CSS, Lucide React
-- **Backend e Banco de Dados:** Next.js Server Actions, Supabase PostgreSQL, Supabase Auth (`@supabase/ssr`), Row Level Security (RLS), Zod
-- **Qualidade e CI:** Vitest, ESLint, TypeScript typecheck, GitHub Actions
+## 1. Problema que o sistema resolve
 
-## Arquitetura e diretórios
+Escritórios de contabilidade lidam mensalmente com dezenas ou centenas de clientes em diferentes regimes tributários (Simples Nacional, Lucro Presumido, Lucro Real e MEI), cada um com prazos distintos de obrigações acessórias e guias (DAS, DCTFWeb, SPED Fiscal, SPED Contribuições, Folha, IRPJ, ISS).
+
+Quando esse controle depende de planilhas isoladas e mensagens dispersas:
+
+- Obrigações vencem sem visibilidade prévia da gestão, gerando multas evitáveis para o cliente.
+- Certificados digitais A1 e A3 expiram sem alerta antecipado, travando transmissões fiscais em dias críticos.
+- Documentos enviados por clientes (notas, extratos, folhas, guias) ficam sem rastreio claro entre recebimento, classificação e lançamento.
+- Gestores não conseguem medir com precisão a taxa real de entregas no prazo nem enxergar sobrecarga entre analistas.
+
+O **FiscalDesk** centraliza a operação fiscal em um único painel com visibilidade por perfil (administrador, analista e cliente), histórico auditável de alterações e indicadores gerenciais derivados diretamente do banco de dados.
+
+---
+
+## 2. Processo de criação
+
+O desenvolvimento foi conduzido em **seis fases incrementais**, cada uma com escopo fechado, validação de tipos, lint, testes automatizados e build de produção antes de avançar:
+
+1. **Fase 1 — Fundação e Infraestrutura**: definição da identidade visual sóbria (azul-petróleo institucional `#0B4F6C`, superfícies neutras `#F6F8FA` e tipografia limpa), modelagem relacional em 4 migrations SQL versionadas, implementação de RLS nas 8 tabelas, seed demonstrativo, autenticação real com Supabase Auth, shell responsivo e pipeline de CI no GitHub Actions.
+2. **Fase 2 — Agenda Fiscal e Gestão de Empresas**: construção das regras puras de domínio, CRUD de empresas com visão detalhada em 4 abas, agenda fiscal com filtros combinados, registro de entrega com auditoria e geração mensal em lote a partir da tabela configurável `obligation_rules`.
+3. **Fase 3 — Dashboard Gerencial e Relatórios**: implementação dos 6 KPIs acionáveis (com cálculo estrito da taxa de entrega no prazo), 5 gráficos interativos filtráveis por competência/analista/empresa, 5 abas de relatórios e exportação CSV protegida contra CSV Injection.
+4. **Fase 4 — Certificados Digitais e Documentos**: controle de certificados A1/A3 com cálculo dinâmico de status pela data atual e caixa de entrada de documentos com fluxo `Recebido → Classificado → Lançado` e sugestão assistida de categoria mediante confirmação manual.
+5. **Fase 5 — Alertas e Automações Demonstrativas**: motor de regras para 5 condições operacionais com deduplicação, prévia de mensagem em formato WhatsApp/e-mail e simulação explícita de envio/falha registrada em auditoria.
+6. **Fase 6 — Qualidade, Documentação e Publicação**: auditoria completa de segurança e qualidade, documentação arquitetural, guia de publicação e verificação de integridade do repositório.
+
+---
+
+## 3. Funcionalidades implementadas
+
+### Implementado
+
+- **Autenticação e controle de acesso**: login real com Supabase Auth, proteção de rotas via middleware e validação de perfil no servidor e no banco (`admin`, `analista`, `cliente` e conta demonstrativa somente leitura).
+- **Dashboard gerencial (`/`)**:
+  - 6 indicadores principais calculados diretamente do banco: obrigações do mês, entregues, percentual de entregas no prazo, atrasadas, vencendo nos próximos 7 dias e certificados vencendo em até 30 dias.
+  - 5 visualizações: evolução por competência, distribuição por status, carga operacional por analista, empresas com mais atrasos e distribuição por regime tributário.
+  - Filtros gerenciais por competência, analista e empresa, além de navegação direta para os registros correspondentes.
+- **Agenda fiscal (`/agenda`)**: listagem com busca, filtros combinados (competência, tipo, status, responsável, janela de vencimento), ordenação, paginação, cards de destaque clicáveis, criação/edição, registro de entrega com data e responsável, histórico de auditoria e geração mensal em lote por regime tributário com prévia, confirmação explícita e prevenção de duplicidades.
+- **Gestão de empresas (`/empresas` e `/empresas/[id]`)**: cadastro, edição, busca, filtros por regime/status/analista, ativação/desativação com confirmação e página detalhada em 4 abas (Obrigações, Certificados, Documentos e Histórico).
+- **Regras configuráveis (`/configuracoes`)**: manutenção das regras demonstrativas da tabela `obligation_rules` com aviso explícito de que não substituem calendário fiscal oficial.
+- **Relatórios e exportação (`/relatorios` e `/api/relatorios/export`)**: 5 visões (Obrigações, Atrasos, Por empresa, Por analista e Certificados) com exportação CSV filtrada, codificação UTF-8 com BOM e respeito às permissões do perfil.
+- **Certificados digitais (`/certificados`)**: CRUD completo, filtros por empresa/tipo/validade, histórico de auditoria e status calculado dinamicamente (`Válido`, `Vencendo em 30 dias`, `Vencendo em 15 dias`, `Vencido`), sem armazenar senhas ou arquivos privados.
+- **Caixa de entrada de documentos (`/documentos`)**: registro documental com origem (`portal`, `whatsapp`, `email`), fluxo `Recebido → Classificado → Lançado`, histórico de auditoria e sugestão assistida de categoria pelo nome do arquivo mediante confirmação explícita do usuário.
+- **Alertas demonstrativos (`/alertas`)**: geração por 5 regras operacionais com prévia e deduplicação, visualização de mensagem no formato WhatsApp e e-mail, simulação explícita de processamento (`enviado` / `falhou`) e trilha de auditoria.
+- **Usuários e permissões (`/usuarios`)**: visualização administrativa dos perfis ativos e respectivos papéis.
+
+---
+
+## 4. Tecnologias utilizadas
+
+| Camada | Stack |
+| --- | --- |
+| Frontend | Next.js 14 (App Router), React 18, TypeScript strict, Tailwind CSS, Lucide React |
+| Backend | Next.js Server Actions, Route Handlers, Zod |
+| Banco de dados e Auth | Supabase PostgreSQL, Supabase Auth, `@supabase/ssr`, Row Level Security (RLS) |
+| Qualidade e Testes | Vitest, ESLint, TypeScript `tsc --noEmit`, GitHub Actions |
+| Infraestrutura | GitHub, Vercel, Supabase |
+
+---
+
+## 5. Arquitetura
+
+A aplicação separa responsabilidades em módulos de domínio desacoplados:
+
+- **`src/app/`**: rotas App Router, layouts protegidos e Route Handler de exportação CSV.
+- **`src/features/`**: módulos autocontidos por domínio (Server Actions + componentes de cliente).
+- **`src/services/`**: camada de consultas ao Supabase e gravação na tabela `audit_events`.
+- **`src/lib/domain/`**: funções puras de negócio testadas de forma determinística.
+- **`src/schemas/`**: schemas Zod usados para validar toda entrada no servidor.
+- **`src/components/`**: design system reutilizável e shell responsivo com sidebar recolhível.
+
+Para diagramas de camadas, diagrama entidade-relacionamento e matriz completa de permissões, consulte [`docs/architecture/visao-arquitetural.md`](docs/architecture/visao-arquitetural.md).
+
+---
+
+## 6. Modelo de dados
+
+As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
+
+- `0001_enums_and_extensions.sql`: extensão `pgcrypto` e 10 tipos enumerados (`user_role`, `tax_regime`, `obligation_type`, `obligation_status`, `certificate_type`, `document_type`, `document_origin`, `document_status`, `alert_channel`, `alert_status`).
+- `0002_core_tables.sql`: 8 tabelas (`profiles`, `companies`, `obligation_rules`, `obligations`, `certificates`, `documents`, `alerts`, `audit_events`), chaves primárias `UUID`, chaves estrangeiras, restrição `UNIQUE (empresa_id, competencia, tipo)` e triggers de `atualizado_em`.
+- `0003_indexes.sql`: 16 índices para consultas operacionais e gerenciais.
+- `0004_rls_and_security.sql`: habilitação de RLS em todas as tabelas, funções `SECURITY DEFINER`, políticas por papel (`admin`, `analista`, `cliente`), bloqueio de escrita para `is_demo = true` e trigger anti-escalonamento de privilégios em `profiles`.
+
+---
+
+## 7. Estratégia de segurança
+
+- **RLS obrigatório em todas as 8 tabelas**: o isolamento entre perfis é garantido no próprio PostgreSQL, impedindo acesso indevido ou IDOR mesmo via manipulação direta de requisições.
+- **Validação dupla**: todas as permissões e entradas são verificadas tanto em Server Actions/Route Handlers (Zod + sessão) quanto no banco.
+- **Proteção contra escalonamento de privilégios**: trigger no banco impede que usuários comuns alterem `papel`, `empresa_id` ou `is_demo` no próprio perfil.
+- **Conta demonstrativa segura**: o usuário `demo@exemplo.com.br` possui `is_demo = true`, permitindo explorar todo o sistema em modo leitura sem alterar, excluir ou comprometer dados.
+- **Separação de chaves**: `SUPABASE_SERVICE_ROLE_KEY` nunca é exposta ao navegador e é usada somente em scripts de provisionamento e na suíte de testes de integração RLS.
+- **Auditoria contínua**: operações críticas (criação, edição, entrega, classificação, geração em lote e simulação de alertas) são registradas em `audit_events`.
+- **Neutralização de CSV Injection**: valores exportados em `/api/relatorios/export` iniciados por `=`, `+`, `-` ou `@` são escapados automaticamente.
+
+---
+
+## 8. Estrutura de diretórios
 
 ```text
-src/
-├── app/              # Rotas App Router (autenticação e painel protegido)
-├── components/       # Design system próprio (ui/) e shell responsivo (layout/)
-├── features/         # Módulos funcionais isolados por domínio
-├── hooks/            # Hooks reutilizáveis
-├── lib/              # Clientes Supabase, sessão, matriz de permissões e utilitários
-├── schemas/          # Validações Zod
-├── services/         # Acesso a dados e serviços externos
-└── types/            # Tipagens TypeScript espelhando o schema PostgreSQL
-
-supabase/
-├── migrations/       # Migrations SQL versionadas (schema, índices e RLS)
-└── seed.sql          # Massa de dados demonstrativa 100% fictícia
-
-tests/
-├── unit/             # Testes unitários de permissões, validações e regras
-└── integration/      # Testes de integração das políticas RLS por perfil
+.
+├── .github/workflows/ci.yml
+├── docs/
+│   ├── architecture/visao-arquitetural.md
+│   └── screenshots/
+├── scripts/
+│   └── provision-demo.ts
+├── src/
+│   ├── app/
+│   │   ├── (auth)/login/
+│   │   ├── (dashboard)/
+│   │   │   ├── page.tsx
+│   │   │   ├── agenda/
+│   │   │   ├── alertas/
+│   │   │   ├── certificados/
+│   │   │   ├── configuracoes/
+│   │   │   ├── documentos/
+│   │   │   ├── empresas/
+│   │   │   ├── relatorios/
+│   │   │   └── usuarios/
+│   │   └── api/relatorios/export/
+│   ├── components/
+│   │   ├── layout/
+│   │   └── ui/
+│   ├── features/
+│   │   ├── alerts/
+│   │   ├── auth/
+│   │   ├── certificates/
+│   │   ├── companies/
+│   │   ├── dashboard/
+│   │   ├── documents/
+│   │   ├── obligations/
+│   │   ├── reports/
+│   │   └── rules/
+│   ├── lib/
+│   │   ├── auth/
+│   │   ├── domain/
+│   │   └── supabase/
+│   ├── schemas/
+│   ├── services/
+│   └── types/
+├── supabase/
+│   ├── migrations/
+│   └── seed.sql
+└── tests/
+    ├── integration/rls.test.ts
+    └── unit/
 ```
 
-## Modelo de dados (Fase 1)
+---
 
-As migrations em `supabase/migrations/` criam e versionam 8 tabelas principais com identificadores UUID, chaves estrangeiras, índices compostos e RLS habilitado:
+## 9. Como executar localmente
 
-- `profiles` — perfis vinculados ao `auth.users` com papel (`admin`, `analista`, `cliente`) e flag `is_demo`
-- `companies` — carteira de empresas atendidas, regime tributário e analista responsável
-- `obligation_rules` — regras configuráveis demonstrativas por regime tributário
-- `obligations` — obrigações fiscais por empresa, competência e tipo (com restrição anti-duplicidade)
-- `certificates` — controle de validade de certificados digitais A1 e A3 (sem armazenamento de senhas ou arquivos privados)
-- `documents` — caixa de entrada documental e etapas de classificação
-- `alerts` — registro de alertas operacionais e histórico de processamento
-- `audit_events` — trilha de auditoria das operações relevantes
+### Pré-requisitos
 
-## Segurança e permissões
+- Node.js 18+ (recomendado Node 20 LTS)
+- npm 9+
+- Projeto ativo no [Supabase](https://supabase.com/)
 
-- **RLS ativo em todas as tabelas** com funções auxiliares `SECURITY DEFINER` e `search_path` fixo.
-- **Proteção contra escalonamento de privilégios** por trigger no PostgreSQL (impede que usuários comuns alterem seu próprio papel ou vínculo empresarial).
-- **Conta demonstrativa restrita** validada tanto na camada de servidor quanto nas políticas RLS (bloqueia exclusões, alterações administrativas e gestão de usuários).
-- **Cadastro público desabilitado** no Supabase Auth; `service_role` nunca exposta ao cliente.
-
-## Como executar localmente
-
-1. Instale as dependências:
+### Passo a passo
 
 ```bash
+# 1. Clonar o repositório
+git clone https://github.com/nandorochaba/FiscalDesk.git
+cd FiscalDesk
+
+# 2. Instalar dependências
 npm install
-```
 
-2. Copie o arquivo de ambiente e preencha com as credenciais do seu projeto Supabase:
-
-```bash
+# 3. Configurar variáveis de ambiente
 cp .env.example .env.local
-```
+# Preencha NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY
 
-3. Aplique as migrations em `supabase/migrations/` (na ordem `0001` a `0004`) no banco PostgreSQL do Supabase.
-
-4. Provisione os usuários demonstrativos no Supabase Auth e aplique o `supabase/seed.sql`:
-
-```bash
+# 4. Provisionar usuários demonstrativos no Supabase Auth (após aplicar as migrations)
 npm run db:provision
-```
 
-5. Inicie o servidor de desenvolvimento:
-
-```bash
+# 5. Iniciar em modo desenvolvimento
 npm run dev
 ```
 
-## Credenciais demonstrativas (após provisionamento)
+A aplicação ficará disponível em `http://localhost:3000`.
 
-Todos os acessos utilizam e-mails fictícios no domínio `@exemplo.com.br` e senha padrão `FiscalDesk@2026` (configurável via `FISCALDESK_DEMO_PASSWORD` no provisionamento):
+---
 
-| Perfil | E-mail | Escopo |
-| :--- | :--- | :--- |
-| Conta Demonstrativa | `demo@exemplo.com.br` | Visualização geral em modo somente leitura |
-| Administrador | `admin@exemplo.com.br` | Gestão completa do escritório |
-| Analista Fiscal | `ana.lima@exemplo.com.br` | Somente empresas sob sua responsabilidade |
-| Cliente | `cliente.alvorada@exemplo.com.br` | Somente dados da própria empresa |
+## 10. Configuração do Supabase
 
-## Scripts disponíveis
+1. Crie um novo projeto no Supabase.
+2. No **SQL Editor** (ou via Supabase CLI), execute as migrations em ordem:
+   - `supabase/migrations/0001_enums_and_extensions.sql`
+   - `supabase/migrations/0002_core_tables.sql`
+   - `supabase/migrations/0003_indexes.sql`
+   - `supabase/migrations/0004_rls_and_security.sql`
+3. Em **Authentication → Providers → Email**, mantenha o login por e-mail ativo e desative o cadastro público (`Disable signups`), pois o acesso é controlado internamente.
+4. Em **Authentication → URL Configuration**, configure `Site URL` e `Redirect URLs` com o endereço local (`http://localhost:3000`) e o domínio publicado na Vercel.
+5. Com `SUPABASE_SERVICE_ROLE_KEY` configurada no `.env.local`, execute `npm run db:provision` para criar os 6 usuários demonstrativos no Supabase Auth.
+6. Execute `supabase/seed.sql` no SQL Editor para popular as 12 empresas `(DEMO)`, regras de obrigações, 3 competências fiscais (`10/2026`, `11/2026` e `12/2026`), certificados, documentos e alertas.
 
-- `npm run dev` — servidor de desenvolvimento
-- `npm run typecheck` — verificação estrita de tipos TypeScript
-- `npm run lint` — análise estática com ESLint
-- `npm run test:unit` — testes unitários
-- `npm run test:rls` — testes de integração das políticas RLS contra o Supabase
-- `npm run build` — build de produção
+---
 
-## Status das entregas
+## 11. Variáveis de ambiente
 
-- **Implementado (Fase 1):** fundação Next.js + TypeScript strict + Tailwind, modelagem SQL completa com migrations e índices, políticas RLS com proteção contra escalonamento, seed fictício com 12 empresas e 3 competências, autenticação real via Supabase Auth, proteção de rotas, shell responsivo com design system base, testes unitários/RLS e CI.
-- **Em evolução nas próximas fases:** Agenda Fiscal e Gestão de Empresas (Fase 2), Dashboard Gerencial e Relatórios CSV (Fase 3), Certificados Digitais e Documentos (Fase 4), Alertas demonstrativos (Fase 5) e publicação final na Vercel com capturas reais (Fase 6).
+Consulte `.env.example` na raiz do projeto:
+
+| Variável | Obrigatória | Escopo | Descrição |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Sim | Cliente e servidor | URL pública do projeto Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sim | Cliente e servidor | Chave pública (`anon`) do Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Apenas provisionamento/testes | Somente servidor/CLI | Usada exclusivamente por `npm run db:provision` e `npm run test:rls`. Nunca configurar em `NEXT_PUBLIC_*` |
+| `NEXT_PUBLIC_APP_URL` | Recomendada | Cliente e servidor | URL base da aplicação (local ou produção) |
+| `DEMO_DEFAULT_PASSWORD` | Opcional | Script de provisionamento | Senha padrão dos usuários fictícios (padrão: `FiscalDesk@2026`) |
+
+---
+
+## 12. Credenciais de demonstração
+
+Todos os registros são **exclusivamente fictícios**, com CNPJs demonstrativos não válidos (`00.000.101/0001-00` a `00.000.112/0001-00`) e e-mails no domínio `@exemplo.com.br`.
+
+| Perfil | E-mail | Senha padrão | Escopo de acesso |
+| --- | --- | --- | --- |
+| Conta demonstrativa (leitura) | `demo@exemplo.com.br` | `FiscalDesk@2026` | Visualização completa sem permissão de alterar ou excluir registros |
+| Administrador | `admin@exemplo.com.br` | `FiscalDesk@2026` | Gestão completa de empresas, obrigações, certificados, documentos, alertas e regras |
+| Analista fiscal | `ana.lima@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
+| Analista fiscal | `bruno.costa@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
+| Analista fiscal | `carla.mendes@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
+| Cliente | `cliente.alvorada@exemplo.com.br` | `FiscalDesk@2026` | Consulta somente da própria empresa (`Alvorada Comércio (DEMO)`) |
+
+---
+
+## 13. Testes e CI
+
+### Comandos disponíveis
+
+```bash
+npm run typecheck   # Verificação de tipos TypeScript (strict)
+npm run lint        # Verificação ESLint
+npm run test:unit   # 29 testes unitários (regras fiscais, métricas, certificados, documentos, alertas, schemas e permissões)
+npm run test:rls    # 5 testes de integração RLS contra instância Supabase ativa
+npm run build       # Build de produção Next.js
+```
+
+### Integração Contínua
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa automaticamente em pushes para `main` e Pull Requests:
+
+1. `npm ci`
+2. `npm run typecheck`
+3. `npm run lint`
+4. `npm run test:unit`
+5. `npm run build`
+
+---
+
+## 14. Publicação e capturas de tela
+
+- **Repositório GitHub**: `https://github.com/nandorochaba/FiscalDesk`
+- **Publicação Vercel**: configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_APP_URL` nas variáveis de ambiente do projeto na Vercel e faça o deploy a partir da branch `main`.
+- **Capturas de tela (`docs/screenshots/`)**: o diretório está reservado para capturas reais da aplicação em execução após a conexão da instância Supabase e publicação na Vercel (sem uso de mockups simulados).
+
+---
+
+## 15. Decisões técnicas
+
+- **Cálculo dinâmico em vez de status redundante no banco**: tanto o atraso de obrigações não entregues quanto a faixa de validade de certificados digitais são calculados a partir da data corrente, eliminando divergências causadas por jobs não executados.
+- **Regras fiscais configuráveis em tabela dedicada (`obligation_rules`)**: evita hardcode de vencimentos no código-fonte e deixa transparente que o conjunto demonstrativo é configurável pelo escritório.
+- **Defesa em profundidade com RLS**: a segurança não depende apenas da interface ou de checagens no frontend; todas as consultas passam pelas políticas do PostgreSQL.
+- **Registro documental sem upload público**: para evitar exposição indevida de arquivos sem bucket privado configurado e auditado, o módulo de documentos mantém o registro documental completo com fluxo de status e trilha de auditoria.
+
+---
+
+## 16. Limitações conhecidas
+
+- **Envio de alertas simulado**: o módulo `/alertas` simula o processamento (`enviado` / `falhou`) e registra auditoria no banco, sem realizar disparos reais via WhatsApp ou SMTP.
+- **Armazenamento de arquivos**: o módulo `/documentos` registra metadados, origem e classificação documental, sem upload binário para storage externo nesta versão.
+- **Regras fiscais demonstrativas**: os dias de vencimento em `obligation_rules` são exemplos configuráveis para demonstração e não representam um calendário oficial da Receita Federal ou de prefeituras.
+
+---
+
+## 17. Evoluções futuras
+
+Os itens abaixo **não estão implementados** nesta versão e compõem o roadmap de evolução do produto:
+
+- Integração real com API oficial do WhatsApp Business.
+- Integração real com provedor de e-mail transacional.
+- OCR automático para extração de dados de documentos fiscais.
+- Importação e leitura automática de arquivos XML de NF-e/NFS-e.
+- Integração bidirecional com sistemas contábeis e ERPs.
+- Sincronização com calendário fiscal oficial atualizado por município e UF.
+- Automações programadas em background (cron/filas) para geração periódica de obrigações e alertas.
