@@ -283,9 +283,25 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa automa
 
 ## 14. Publicação e capturas de tela
 
-- **Repositório GitHub**: `https://github.com/nandorochaba/FiscalDesk`
-- **Publicação Vercel**: configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_APP_URL` nas variáveis de ambiente do projeto na Vercel e faça o deploy a partir da branch `main`.
-- **Capturas de tela (`docs/screenshots/`)**: o diretório está reservado para capturas reais da aplicação em execução após a conexão da instância Supabase e publicação na Vercel (sem uso de mockups simulados).
+- **Aplicação publicada (Vercel)**: [https://fiscaldesk-seven.vercel.app](https://fiscaldesk-seven.vercel.app)
+- **Repositório GitHub**: [https://github.com/nandorochaba/FiscalDesk](https://github.com/nandorochaba/FiscalDesk)
+
+### Capturas reais da aplicação em produção
+
+#### Visão geral (Dashboard gerencial)
+![Dashboard gerencial do FiscalDesk](docs/screenshots/01-dashboard.png)
+
+#### Agenda fiscal
+![Agenda fiscal com filtros combinados e status](docs/screenshots/02-agenda-fiscal.png)
+
+#### Detalhes da empresa em abas
+![Visão detalhada da empresa em abas](docs/screenshots/03-empresa-detalhes.png)
+
+#### Certificados digitais
+![Controle de certificados digitais com status calculado](docs/screenshots/04-certificados.png)
+
+#### Caixa de entrada de documentos
+![Caixa de entrada de documentos com classificação assistida](docs/screenshots/05-documentos.png)
 
 ---
 
