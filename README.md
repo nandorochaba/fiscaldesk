@@ -99,7 +99,10 @@ A aplicação separa responsabilidades em módulos de domínio desacoplados:
 - **`src/schemas/`**: schemas Zod usados para validar toda entrada no servidor.
 - **`src/components/`**: design system reutilizável e shell responsivo com sidebar recolhível.
 
-Para diagramas de camadas, diagrama entidade-relacionamento e matriz completa de permissões, consulte [`docs/architecture/visao-arquitetural.md`](docs/architecture/visao-arquitetural.md).
+Para diagramas de camadas, diagrama entidade-relacionamento, matriz completa de permissões e registro de decisões (`QUANDO / POR QUÊ / O QUÊ E COMO / VERIFICAÇÃO`), consulte:
+- **Versão Markdown:** [`docs/architecture/visao-arquitetural.md`](docs/architecture/visao-arquitetural.md)
+- **Guia visual em PDF (`v1.1.0`):** [`docs/architecture/FiscalDesk-Arquitetura-v1.1.0.pdf`](docs/architecture/FiscalDesk-Arquitetura-v1.1.0.pdf)
+- **Histórico de versões:** [`CHANGELOG.md`](CHANGELOG.md)
 
 ---
 
@@ -136,7 +139,9 @@ As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
 .
 ├── .github/workflows/ci.yml
 ├── docs/
-│   ├── architecture/visao-arquitetural.md
+│   ├── architecture/
+│   │   ├── visao-arquitetural.md
+│   │   └── FiscalDesk-Arquitetura-v1.1.0.pdf
 │   └── screenshots/
 ├── scripts/
 │   └── provision-demo.ts
