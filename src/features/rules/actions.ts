@@ -37,7 +37,7 @@ export async function createObligationRuleAction(rawInput: unknown): Promise<Rul
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("obligation_rules")
     .insert(parsed.data)
@@ -88,8 +88,8 @@ export async function updateObligationRuleAction(rawInput: unknown): Promise<Rul
     };
   }
 
-  const supabase = createSupabaseServerClient();
-  const { error } = await supabase
+  const supabase = await createSupabaseServerClient();
+  const { data: updated, error } = await supabase
     .from("obligation_rules")
     .update({
       regime_tributario: parsed.data.regime_tributario,
@@ -98,10 +98,12 @@ export async function updateObligationRuleAction(rawInput: unknown): Promise<Rul
       ativo: parsed.data.ativo,
       descricao: parsed.data.descricao,
     })
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .select("id")
+    .single();
 
-  if (error) {
-    if (error.code === "23505") {
+  if (error || !updated) {
+    if (error?.code === "23505") {
       return {
         ok: false,
         message: "Já existe outra regra para este regime e tipo de obrigação.",

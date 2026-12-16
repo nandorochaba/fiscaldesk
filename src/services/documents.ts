@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAnalystNameMap } from "@/services/companies";
 import type {
   AuditEvent,
   DocumentOrigin,
@@ -38,7 +39,7 @@ export interface PaginatedDocuments {
 export async function listDocuments(
   filters: DocumentListFilters = {}
 ): Promise<PaginatedDocuments> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = Math.min(50, Math.max(5, filters.pageSize ?? 10));
 
@@ -47,7 +48,8 @@ export async function listDocuments(
     .select(
       "id, empresa_id, nome, tipo, origem, status, criado_em, atualizado_em, empresa:companies!documents_empresa_id_fkey(razao_social)"
     )
-    .order("criado_em", { ascending: false });
+    .order("criado_em", { ascending: false })
+    .limit(1000);
 
   if (filters.empresa_id) {
     query = query.eq("empresa_id", filters.empresa_id);
@@ -116,14 +118,17 @@ export async function listDocuments(
 export async function getDocumentAuditHistory(
   documentId: string
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
-  const supabase = createSupabaseServerClient();
-  const { data } = await supabase
-    .from("audit_events")
-    .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
-    .eq("entidade", "document")
-    .eq("entidade_id", documentId)
-    .order("criado_em", { ascending: false })
-    .limit(20);
+  const supabase = await createSupabaseServerClient();
+  const [{ data }, analystNameMap] = await Promise.all([
+    supabase
+      .from("audit_events")
+      .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
+      .eq("entidade", "document")
+      .eq("entidade_id", documentId)
+      .order("criado_em", { ascending: false })
+      .limit(20),
+    getAnalystNameMap(),
+  ]);
 
   const rows = (data ?? []) as Array<
     AuditEvent & { actor: { nome: string } | Array<{ nome: string }> | null }
@@ -139,7 +144,7 @@ export async function getDocumentAuditHistory(
       ator: ev.ator,
       detalhes: ev.detalhes,
       criado_em: ev.criado_em,
-      ator_nome: rel?.nome ?? "Sistema",
+      ator_nome: rel?.nome ?? (ev.ator ? analystNameMap.get(ev.ator) : undefined) ?? "Sistema",
     };
   });
 }

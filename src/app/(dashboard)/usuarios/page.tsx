@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Usuários e permissões" };
 
 export default async function UsuariosPage() {
   await requireAuthenticatedProfile("users");
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
 
   const { data } = await supabase
     .from("profiles")

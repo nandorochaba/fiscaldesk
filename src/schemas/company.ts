@@ -16,7 +16,7 @@ export const companySchema = z.object({
       "Informe o CNPJ demonstrativo no formato 00.000.000/0000-00."
     ),
   regime_tributario: z.enum(taxRegimeValues, {
-    errorMap: () => ({ message: "Selecione um regime tributário válido." }),
+    error: "Selecione um regime tributário válido.",
   }),
   segmento: z
     .string()

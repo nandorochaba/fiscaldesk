@@ -1,9 +1,9 @@
 /**
  * Serializador CSV seguro com suporte a UTF-8 BOM (compatibilidade com Excel pt-BR)
- * e neutralização de fórmula (CSV Injection).
+ * e neutralização de fórmula (CSV Injection), incluindo espaços iniciais e pipe.
  */
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[=+\-@|\t\r\n]/;
 
 export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   if (value === null || value === undefined) {
@@ -12,7 +12,7 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
 
   let str = String(value);
 
-  if (FORMULA_PREFIX.test(str)) {
+  if (FORMULA_PREFIX.test(str) || FORMULA_PREFIX.test(str.trimStart())) {
     str = `'${str}`;
   }
 

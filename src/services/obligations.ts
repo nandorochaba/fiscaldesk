@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAnalystNameMap } from "@/services/companies";
 import {
   diffCalendarDays,
   resolveDueHighlight,
@@ -54,7 +55,7 @@ export interface PaginatedObligations {
 export async function listObligations(
   filters: ObligationListFilters = {}
 ): Promise<PaginatedObligations> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = Math.min(50, Math.max(5, filters.pageSize ?? 12));
 
@@ -74,7 +75,11 @@ export async function listObligations(
     query = query.eq("responsavel_id", filters.responsavel_id);
   }
 
-  const { data } = await query.order("vencimento", { ascending: true });
+  const [{ data }, { data: compRows }, analystNameMap] = await Promise.all([
+    query.order("vencimento", { ascending: true }).limit(1000),
+    supabase.from("obligations").select("competencia").order("competencia", { ascending: false }).limit(1000),
+    getAnalystNameMap(),
+  ]);
 
   const rawRows = (data ?? []) as Array<
     Obligation & {
@@ -106,17 +111,11 @@ export async function listObligations(
       atualizado_em: row.atualizado_em,
       empresa_nome: companyRel?.razao_social ?? "Empresa removida",
       empresa_cnpj: companyRel?.cnpj ?? "",
-      responsavel_nome: analystRel?.nome ?? "Não atribuído",
+      responsavel_nome: analystRel?.nome ?? analystNameMap.get(row.responsavel_id) ?? "Não atribuído",
       effective_status,
       highlight,
     };
   });
-
-  // Competências distintas disponíveis no banco para o filtro
-  const { data: compRows } = await supabase
-    .from("obligations")
-    .select("competencia")
-    .order("competencia", { ascending: false });
 
   const competenciasSet = new Set<string>();
   for (const row of compRows ?? []) {
@@ -207,14 +206,17 @@ export async function listObligations(
 export async function getObligationAuditHistory(
   obligationId: string
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
-  const supabase = createSupabaseServerClient();
-  const { data } = await supabase
-    .from("audit_events")
-    .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
-    .eq("entidade", "obligation")
-    .eq("entidade_id", obligationId)
-    .order("criado_em", { ascending: false })
-    .limit(20);
+  const supabase = await createSupabaseServerClient();
+  const [{ data }, analystNameMap] = await Promise.all([
+    supabase
+      .from("audit_events")
+      .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
+      .eq("entidade", "obligation")
+      .eq("entidade_id", obligationId)
+      .order("criado_em", { ascending: false })
+      .limit(20),
+    getAnalystNameMap(),
+  ]);
 
   const rows = (data ?? []) as Array<
     AuditEvent & { actor: { nome: string } | Array<{ nome: string }> | null }
@@ -230,7 +232,7 @@ export async function getObligationAuditHistory(
       ator: ev.ator,
       detalhes: ev.detalhes,
       criado_em: ev.criado_em,
-      ator_nome: rel?.nome ?? "Sistema",
+      ator_nome: rel?.nome ?? (ev.ator ? analystNameMap.get(ev.ator) : undefined) ?? "Sistema",
     };
   });
 }

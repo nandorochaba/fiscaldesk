@@ -17,11 +17,14 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Instalar dependências
         run: npm ci
+
+      - name: Auditoria de dependências de produção
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Verificação de tipos (TypeScript)
         run: npm run typecheck

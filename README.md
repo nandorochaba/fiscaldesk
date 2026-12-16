@@ -80,8 +80,8 @@ O desenvolvimento foi conduzido em **seis fases incrementais**, cada uma com esc
 
 | Camada | Stack |
 | --- | --- |
-| Frontend | Next.js 14 (App Router), React 18, TypeScript strict, Tailwind CSS, Lucide React |
-| Backend | Next.js Server Actions, Route Handlers, Zod |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript strict, Tailwind CSS, Lucide React |
+| Backend | Next.js Server Actions, Route Handlers, Zod v4 |
 | Banco de dados e Auth | Supabase PostgreSQL, Supabase Auth, `@supabase/ssr`, Row Level Security (RLS) |
 | Qualidade e Testes | Vitest, ESLint, TypeScript `tsc --noEmit`, GitHub Actions |
 | Infraestrutura | GitHub, Vercel, Supabase |
@@ -111,6 +111,8 @@ As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
 - `0002_core_tables.sql`: 8 tabelas (`profiles`, `companies`, `obligation_rules`, `obligations`, `certificates`, `documents`, `alerts`, `audit_events`), chaves primárias `UUID`, chaves estrangeiras, restrição `UNIQUE (empresa_id, competencia, tipo)` e triggers de `atualizado_em`.
 - `0003_indexes.sql`: 16 índices para consultas operacionais e gerenciais.
 - `0004_rls_and_security.sql`: habilitação de RLS em todas as tabelas, funções `SECURITY DEFINER`, políticas por papel (`admin`, `analista`, `cliente`), bloqueio de escrita para `is_demo = true` e trigger anti-escalonamento de privilégios em `profiles`.
+- `0005_security_hardening.sql`: bloqueio de alteração de e-mail por não-admins, restrição de `DELETE` em tabelas operacionais exclusivamente para administradores, substituição de `INSERT` direto em `audit_events` pela RPC `log_audit_event` e endurecimento de privilégios SQL de `anon`/`authenticated`.
+- `0006_security_hardening_v2.sql`: bloqueio de leitura direta de `profiles` de terceiros, `audit_events` e `obligation_rules` por `is_demo = true`, RPC segura `list_operational_analysts()` (sem e-mails), validação de `responsavel_id` em empresas/obrigações, suporte somente leitura para persona demo de analista e allowlist/limite de 4 KB em `log_audit_event`.
 
 ---
 
@@ -119,7 +121,7 @@ As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
 - **RLS obrigatório em todas as 8 tabelas**: o isolamento entre perfis é garantido no próprio PostgreSQL, impedindo acesso indevido ou IDOR mesmo via manipulação direta de requisições.
 - **Validação dupla**: todas as permissões e entradas são verificadas tanto em Server Actions/Route Handlers (Zod + sessão) quanto no banco.
 - **Proteção contra escalonamento de privilégios**: trigger no banco impede que usuários comuns alterem `papel`, `empresa_id` ou `is_demo` no próprio perfil.
-- **Conta demonstrativa segura**: o usuário `demo@exemplo.com.br` possui `is_demo = true`, permitindo explorar todo o sistema em modo leitura sem alterar, excluir ou comprometer dados.
+- **Contas demonstrativas somente leitura seguras**: os botões rápidos do login autenticam exclusivamente nos perfis `demo@exemplo.com.br` (Admin Demo), `demo.analista@exemplo.com.br` (Analista Demo) e `demo.cliente@exemplo.com.br` (Cliente Demo) via Server Action (`is_demo = true`), sem expor senhas no bundle do cliente.
 - **Separação de chaves**: `SUPABASE_SERVICE_ROLE_KEY` nunca é exposta ao navegador e é usada somente em scripts de provisionamento e na suíte de testes de integração RLS.
 - **Auditoria contínua**: operações críticas (criação, edição, entrega, classificação, geração em lote e simulação de alertas) são registradas em `audit_events`.
 - **Neutralização de CSV Injection**: valores exportados em `/api/relatorios/export` iniciados por `=`, `+`, `-` ou `@` são escapados automaticamente.
@@ -186,7 +188,7 @@ As migrations em `supabase/migrations/` versionam toda a estrutura do banco:
 
 ### Pré-requisitos
 
-- Node.js 18+ (recomendado Node 20 LTS)
+- Node.js 20+ (recomendado Node 22 LTS)
 - npm 9+
 - Projeto ativo no [Supabase](https://supabase.com/)
 
@@ -223,9 +225,11 @@ A aplicação ficará disponível em `http://localhost:3000`.
    - `supabase/migrations/0002_core_tables.sql`
    - `supabase/migrations/0003_indexes.sql`
    - `supabase/migrations/0004_rls_and_security.sql`
+   - `supabase/migrations/0005_security_hardening.sql`
+   - `supabase/migrations/0006_security_hardening_v2.sql`
 3. Em **Authentication → Providers → Email**, mantenha o login por e-mail ativo e desative o cadastro público (`Disable signups`), pois o acesso é controlado internamente.
 4. Em **Authentication → URL Configuration**, configure `Site URL` e `Redirect URLs` com o endereço local (`http://localhost:3000`) e o domínio publicado na Vercel.
-5. Com `SUPABASE_SERVICE_ROLE_KEY` configurada no `.env.local`, execute `npm run db:provision` para criar os 6 usuários demonstrativos no Supabase Auth.
+5. Com `SUPABASE_SERVICE_ROLE_KEY`, `FISCALDESK_ADMIN_PASSWORD` e `FISCALDESK_DEMO_PASSWORD` configuradas no `.env.local`, execute `npm run db:provision` para criar os usuários operacionais e os 3 perfis demonstrativos somente leitura no Supabase Auth.
 6. Execute `supabase/seed.sql` no SQL Editor para popular as 12 empresas `(DEMO)`, regras de obrigações, 3 competências fiscais (`10/2026`, `11/2026` e `12/2026`), certificados, documentos e alertas.
 
 ---
@@ -240,22 +244,31 @@ Consulte `.env.example` na raiz do projeto:
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sim | Cliente e servidor | Chave pública (`anon`) do Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | Apenas provisionamento/testes | Somente servidor/CLI | Usada exclusivamente por `npm run db:provision` e `npm run test:rls`. Nunca configurar em `NEXT_PUBLIC_*` |
 | `NEXT_PUBLIC_APP_URL` | Recomendada | Cliente e servidor | URL base da aplicação (local ou produção) |
-| `DEMO_DEFAULT_PASSWORD` | Opcional | Script de provisionamento | Senha padrão dos usuários fictícios (padrão: `FiscalDesk@2026`) |
+| `FISCALDESK_ADMIN_PASSWORD` | Provisionamento/testes | Somente servidor/CLI | Senha privada das contas operacionais (`is_demo = false`, mínimo 12 caracteres). Nunca expor no cliente |
+| `FISCALDESK_DEMO_PASSWORD` | Recomendada (vitrine) | Somente servidor | Senha exclusiva das 3 contas demonstrativas somente leitura (`is_demo = true`, usada pela Server Action de acesso rápido) |
+| `ENABLE_DEMO_LOGIN` | Opcional | Somente servidor | Defina como `false` para desabilitar os botões de acesso demonstrativo na tela de login |
 
 ---
 
-## 12. Credenciais de demonstração
+## 12. Contas demonstrativas e operacionais
 
-Todos os registros são **exclusivamente fictícios**, com CNPJs demonstrativos não válidos (`00.000.101/0001-00` a `00.000.112/0001-00`) e e-mails no domínio `@exemplo.com.br`.
+Todos os registros são **exclusivamente fictícios**, com CNPJs demonstrativos não válidos (`00.000.101/0001-00` a `00.000.112/0001-00`) e e-mails no domínio `@exemplo.com.br`. Nenhuma senha é versionada no repositório ou embutida no bundle JavaScript.
 
-| Perfil | E-mail | Senha padrão | Escopo de acesso |
-| --- | --- | --- | --- |
-| Conta demonstrativa (leitura) | `demo@exemplo.com.br` | `FiscalDesk@2026` | Visualização completa sem permissão de alterar ou excluir registros |
-| Administrador | `admin@exemplo.com.br` | `FiscalDesk@2026` | Gestão completa de empresas, obrigações, certificados, documentos, alertas e regras |
-| Analista fiscal | `ana.lima@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
-| Analista fiscal | `bruno.costa@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
-| Analista fiscal | `carla.mendes@exemplo.com.br` | `FiscalDesk@2026` | Operação restrita às empresas da própria carteira |
-| Cliente | `cliente.alvorada@exemplo.com.br` | `FiscalDesk@2026` | Consulta somente da própria empresa (`Alvorada Comércio (DEMO)`) |
+### Contas demonstrativas somente leitura (`is_demo = true`, acesso rápido na tela de login)
+
+| Perfil | E-mail | Escopo de acesso |
+| --- | --- | --- |
+| Administrador (Demo) | `demo@exemplo.com.br` | Visualização global (12 empresas) sem permissão de alterar/excluir registros ou acessar `/usuarios` e `/configuracoes` |
+| Analista Fiscal (Demo) | `demo.analista@exemplo.com.br` | Visualização somente leitura da carteira demonstrativa de analista |
+| Cliente (Demo) | `demo.cliente@exemplo.com.br` | Consulta somente leitura da própria empresa (`Alvorada Comércio (DEMO)`) |
+
+### Contas operacionais (`is_demo = false`, senha definida exclusivamente via `FISCALDESK_ADMIN_PASSWORD`)
+
+| Perfil | E-mail | Escopo de acesso |
+| --- | --- | --- |
+| Administrador | `admin@exemplo.com.br` | Gestão completa de empresas, obrigações, certificados, documentos, alertas, regras e usuários |
+| Analista fiscal | `ana.lima@exemplo.com.br`, `bruno.costa@exemplo.com.br`, `carla.mendes@exemplo.com.br` | Operação restrita às empresas da própria carteira (sem exclusão definitiva nem área administrativa) |
+| Cliente | `cliente.alvorada@exemplo.com.br` | Consulta somente da própria empresa (`Alvorada Comércio (DEMO)`) |
 
 ---
 
@@ -276,10 +289,11 @@ npm run build       # Build de produção Next.js
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa automaticamente em pushes para `main` e Pull Requests:
 
 1. `npm ci`
-2. `npm run typecheck`
-3. `npm run lint`
-4. `npm run test:unit`
-5. `npm run build`
+2. `npm audit --omit=dev --audit-level=high`
+3. `npm run typecheck`
+4. `npm run lint`
+5. `npm run test:unit`
+6. `npm run build`
 
 ---
 

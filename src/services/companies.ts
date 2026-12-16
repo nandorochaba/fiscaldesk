@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { uuidParamSchema } from "@/schemas/common";
 import type {
   AuditEvent,
   Certificate,
@@ -30,7 +31,14 @@ export interface PaginatedCompanies {
 }
 
 export async function listAnalysts(): Promise<Array<Pick<Profile, "id" | "nome" | "papel">>> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
+  const { data: rpcData, error: rpcError } = await supabase.rpc("list_operational_analysts");
+
+  if (!rpcError && Array.isArray(rpcData)) {
+    return rpcData as Array<Pick<Profile, "id" | "nome" | "papel">>;
+  }
+
+  // Fallback seguro caso a migration 0006 ainda não tenha sido aplicada no banco
   const { data } = await supabase
     .from("profiles")
     .select("id, nome, papel")
@@ -41,12 +49,22 @@ export async function listAnalysts(): Promise<Array<Pick<Profile, "id" | "nome" 
   return (data ?? []) as Array<Pick<Profile, "id" | "nome" | "papel">>;
 }
 
+export async function getAnalystNameMap(): Promise<Map<string, string>> {
+  const analysts = await listAnalysts();
+  return new Map(analysts.map((a) => [a.id, a.nome]));
+}
+
 export function sanitizeSearchTerm(raw: string): string {
-  return raw.trim().replace(/[,()\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
+  return raw
+    .trim()
+    .replace(/[,()\\"%_*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
 }
 
 export async function listCompanies(filters: CompanyListFilters = {}): Promise<PaginatedCompanies> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = Math.min(50, Math.max(5, filters.pageSize ?? 10));
   const from = (page - 1) * pageSize;
@@ -61,9 +79,11 @@ export async function listCompanies(filters: CompanyListFilters = {}): Promise<P
 
   if (filters.q && filters.q.trim().length > 0) {
     const term = sanitizeSearchTerm(filters.q);
-    query = query.or(
-      `razao_social.ilike.%${term}%,cnpj.ilike.%${term}%,segmento.ilike.%${term}%`
-    );
+    if (term.length > 0) {
+      query = query.or(
+        `razao_social.ilike.%${term}%,cnpj.ilike.%${term}%,segmento.ilike.%${term}%`
+      );
+    }
   }
 
   if (filters.regime) {
@@ -80,10 +100,13 @@ export async function listCompanies(filters: CompanyListFilters = {}): Promise<P
     query = query.eq("responsavel_id", filters.responsavel_id);
   }
 
-  const { data, count } = await query
-    .order("ativo", { ascending: false })
-    .order("razao_social", { ascending: true })
-    .range(from, to);
+  const [{ data, count }, analystNameMap] = await Promise.all([
+    query
+      .order("ativo", { ascending: false })
+      .order("razao_social", { ascending: true })
+      .range(from, to),
+    getAnalystNameMap(),
+  ]);
 
   const rows = (data ?? []) as Array<
     Company & { responsavel: { nome: string } | Array<{ nome: string }> | null }
@@ -101,7 +124,7 @@ export async function listCompanies(filters: CompanyListFilters = {}): Promise<P
       ativo: row.ativo,
       criado_em: row.criado_em,
       atualizado_em: row.atualizado_em,
-      responsavel_nome: rel?.nome ?? "Não atribuído",
+      responsavel_nome: rel?.nome ?? analystNameMap.get(row.responsavel_id) ?? "Não atribuído",
     };
   });
 
@@ -116,11 +139,12 @@ export async function listCompanies(filters: CompanyListFilters = {}): Promise<P
 export async function listAllScopedCompanies(): Promise<
   Array<Pick<Company, "id" | "razao_social" | "regime_tributario" | "responsavel_id" | "ativo">>
 > {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("companies")
     .select("id, razao_social, regime_tributario, responsavel_id, ativo")
-    .order("razao_social", { ascending: true });
+    .order("razao_social", { ascending: true })
+    .limit(500);
 
   return (data ?? []) as Array<
     Pick<Company, "id" | "razao_social" | "regime_tributario" | "responsavel_id" | "ativo">
@@ -136,14 +160,19 @@ export interface CompanyDetailData {
 }
 
 export async function getCompanyDetail(companyId: string): Promise<CompanyDetailData | null> {
-  const supabase = createSupabaseServerClient();
+  const parsedId = uuidParamSchema.safeParse(companyId);
+  if (!parsedId.success) {
+    return null;
+  }
+
+  const supabase = await createSupabaseServerClient();
 
   const { data: companyRow, error } = await supabase
     .from("companies")
     .select(
       "id, razao_social, cnpj, regime_tributario, segmento, responsavel_id, ativo, criado_em, atualizado_em, responsavel:profiles!companies_responsavel_id_fkey(nome)"
     )
-    .eq("id", companyId)
+    .eq("id", parsedId.data)
     .single();
 
   if (error || !companyRow) {
@@ -155,30 +184,35 @@ export async function getCompanyDetail(companyId: string): Promise<CompanyDetail
   };
   const rel = Array.isArray(typedRow.responsavel) ? typedRow.responsavel[0] : typedRow.responsavel;
 
-  const [obligationsRes, certificatesRes, documentsRes, auditRes] = await Promise.all([
-    supabase
-      .from("obligations")
-      .select("*")
-      .eq("empresa_id", companyId)
-      .order("vencimento", { ascending: false }),
-    supabase
-      .from("certificates")
-      .select("*")
-      .eq("empresa_id", companyId)
-      .order("validade", { ascending: true }),
-    supabase
-      .from("documents")
-      .select("*")
-      .eq("empresa_id", companyId)
-      .order("criado_em", { ascending: false }),
-    supabase
-      .from("audit_events")
-      .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
-      .eq("entidade", "company")
-      .eq("entidade_id", companyId)
-      .order("criado_em", { ascending: false })
-      .limit(20),
-  ]);
+  const [obligationsRes, certificatesRes, documentsRes, auditRes, analystNameMap] =
+    await Promise.all([
+      supabase
+        .from("obligations")
+        .select("*")
+        .eq("empresa_id", parsedId.data)
+        .order("vencimento", { ascending: false })
+        .limit(500),
+      supabase
+        .from("certificates")
+        .select("*")
+        .eq("empresa_id", parsedId.data)
+        .order("validade", { ascending: true })
+        .limit(200),
+      supabase
+        .from("documents")
+        .select("*")
+        .eq("empresa_id", parsedId.data)
+        .order("criado_em", { ascending: false })
+        .limit(500),
+      supabase
+        .from("audit_events")
+        .select("id, entidade, entidade_id, acao, ator, detalhes, criado_em, actor:profiles(nome)")
+        .eq("entidade", "company")
+        .eq("entidade_id", parsedId.data)
+        .order("criado_em", { ascending: false })
+        .limit(20),
+      getAnalystNameMap(),
+    ]);
 
   const auditRows = (auditRes.data ?? []) as Array<
     AuditEvent & { actor: { nome: string } | Array<{ nome: string }> | null }
@@ -195,7 +229,7 @@ export async function getCompanyDetail(companyId: string): Promise<CompanyDetail
       ativo: typedRow.ativo,
       criado_em: typedRow.criado_em,
       atualizado_em: typedRow.atualizado_em,
-      responsavel_nome: rel?.nome ?? "Não atribuído",
+      responsavel_nome: rel?.nome ?? analystNameMap.get(typedRow.responsavel_id) ?? "Não atribuído",
     },
     obligations: (obligationsRes.data ?? []) as Obligation[],
     certificates: (certificatesRes.data ?? []) as Certificate[],
@@ -210,7 +244,7 @@ export async function getCompanyDetail(companyId: string): Promise<CompanyDetail
         ator: ev.ator,
         detalhes: ev.detalhes,
         criado_em: ev.criado_em,
-        ator_nome: actorRel?.nome ?? "Sistema",
+        ator_nome: actorRel?.nome ?? (ev.ator ? analystNameMap.get(ev.ator) : undefined) ?? "Sistema",
       };
     }),
   };

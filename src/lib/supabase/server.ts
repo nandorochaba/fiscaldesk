@@ -8,7 +8,7 @@ interface CookieToSet {
   options: CookieOptions;
 }
 
-export function createSupabaseServerClient() {
+export async function createSupabaseServerClient() {
   const env = getSupabasePublicEnv();
   if (!env) {
     throw new Error(
@@ -16,7 +16,7 @@ export function createSupabaseServerClient() {
     );
   }
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(env.url, env.anonKey, {
     cookies: {

@@ -4,7 +4,7 @@ import { canAccessRoute, type NavRouteKey } from "@/lib/auth/permissions";
 import type { Profile } from "@/types/database";
 
 export async function getCurrentProfile(): Promise<Profile | null> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const {
     data: { user },
     error: authError,

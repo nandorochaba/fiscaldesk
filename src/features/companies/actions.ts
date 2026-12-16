@@ -43,7 +43,7 @@ export async function createCompanyAction(rawInput: unknown): Promise<ActionResu
   const responsavelId =
     profile.papel === "analista" ? profile.id : parsed.data.responsavel_id;
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("companies")
     .insert({
@@ -105,7 +105,7 @@ export async function updateCompanyAction(rawInput: unknown): Promise<ActionResu
   const responsavelId =
     profile.papel === "analista" ? profile.id : parsed.data.responsavel_id;
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("companies")
     .update({
@@ -164,7 +164,7 @@ export async function toggleCompanyStatusAction(rawInput: unknown): Promise<Acti
     return { ok: false, message: "Parâmetros inválidos para alteração de status." };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("companies")
     .update({ ativo: parsed.data.ativo })

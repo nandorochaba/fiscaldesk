@@ -47,9 +47,7 @@ const ROLE_ACTIONS: Record<UserRole, ReadonlySet<AppAction>> = {
   analista: new Set<AppAction>([
     "companies:write",
     "obligations:write",
-    "obligations:delete",
     "certificates:write",
-    "certificates:delete",
     "documents:write",
     "alerts:read",
     "alerts:write",
@@ -107,7 +105,16 @@ export function canAccessRoute(
 }
 
 export function getRoleLabel(role: UserRole, isDemo = false): string {
-  if (isDemo) return "Conta Demonstrativa";
+  if (isDemo) {
+    switch (role) {
+      case "admin":
+        return "Conta Demonstrativa";
+      case "analista":
+        return "Analista Fiscal (Demo)";
+      case "cliente":
+        return "Cliente (Demo)";
+    }
+  }
   switch (role) {
     case "admin":
       return "Administrador";

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { canPerformAction } from "@/lib/auth/permissions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { uuidParamSchema } from "@/schemas/common";
 import {
   createCertificateSchema,
   updateCertificateSchema,
@@ -40,7 +41,7 @@ export async function createCertificateAction(
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("certificates")
     .insert(parsed.data)
@@ -92,8 +93,8 @@ export async function updateCertificateAction(
     };
   }
 
-  const supabase = createSupabaseServerClient();
-  const { error } = await supabase
+  const supabase = await createSupabaseServerClient();
+  const { data: updated, error } = await supabase
     .from("certificates")
     .update({
       empresa_id: parsed.data.empresa_id,
@@ -101,9 +102,11 @@ export async function updateCertificateAction(
       titular: parsed.data.titular,
       validade: parsed.data.validade,
     })
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .select("id")
+    .single();
 
-  if (error) {
+  if (error || !updated) {
     return { ok: false, message: "Não foi possível atualizar o certificado digital." };
   }
 
@@ -130,5 +133,7 @@ export async function fetchCertificateHistoryAction(
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
   const profile = await getCurrentProfile();
   if (!profile) return [];
-  return getCertificateAuditHistory(certificateId);
+  const parsedId = uuidParamSchema.safeParse(certificateId);
+  if (!parsedId.success) return [];
+  return getCertificateAuditHistory(parsedId.data);
 }

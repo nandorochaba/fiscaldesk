@@ -10,6 +10,7 @@ import {
   TAX_REGIME_LABELS,
 } from "@/lib/domain/obligations";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAnalystNameMap } from "@/services/companies";
 import type { Certificate, Company, Obligation } from "@/types/database";
 
 export type ReportType =
@@ -49,7 +50,7 @@ export async function generateReportData(
   type: ReportType,
   filters: ReportFilters = {}
 ): Promise<ReportTableData> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const now = new Date();
 
   if (type === "certificados") {
@@ -58,7 +59,8 @@ export async function generateReportData(
       .select(
         "id, empresa_id, tipo, titular, validade, empresa:companies!certificates_empresa_id_fkey(razao_social, cnpj, responsavel_id)"
       )
-      .order("validade", { ascending: true });
+      .order("validade", { ascending: true })
+      .limit(1000);
 
     if (filters.empresa_id) {
       query = query.eq("empresa_id", filters.empresa_id);
@@ -112,7 +114,8 @@ export async function generateReportData(
     .select(
       "id, empresa_id, tipo, competencia, vencimento, status, responsavel_id, entregue_em, empresa:companies!obligations_empresa_id_fkey(razao_social, cnpj, regime_tributario), responsavel:profiles!obligations_responsavel_id_fkey(nome)"
     )
-    .order("vencimento", { ascending: true });
+    .order("vencimento", { ascending: true })
+    .limit(1000);
 
   if (filters.competencia) {
     obQuery = obQuery.eq("competencia", filters.competencia);
@@ -124,7 +127,7 @@ export async function generateReportData(
     obQuery = obQuery.eq("empresa_id", filters.empresa_id);
   }
 
-  const { data } = await obQuery;
+  const [{ data }, analystNameMap] = await Promise.all([obQuery, getAnalystNameMap()]);
   const rawObs = (data ?? []) as Array<
     Pick<
       Obligation,
@@ -147,7 +150,7 @@ export async function generateReportData(
       empresa_nome: emp?.razao_social ?? "Empresa",
       empresa_cnpj: emp?.cnpj ?? "",
       regime: emp?.regime_tributario ?? "simples",
-      responsavel_nome: resp?.nome ?? "Não atribuído",
+      responsavel_nome: resp?.nome ?? analystNameMap.get(ob.responsavel_id) ?? "Não atribuído",
       effective_status: effective,
     };
   });

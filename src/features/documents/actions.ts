@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { canPerformAction } from "@/lib/auth/permissions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { uuidParamSchema } from "@/schemas/common";
 import {
   classifyDocumentSchema,
   createDocumentSchema,
@@ -39,7 +40,7 @@ export async function createDocumentAction(rawInput: unknown): Promise<DocumentA
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("documents")
     .insert({
@@ -94,7 +95,7 @@ export async function classifyDocumentAction(rawInput: unknown): Promise<Documen
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("documents")
     .update({
@@ -145,7 +146,7 @@ export async function markDocumentLaunchedAction(
     return { ok: false, message: "Identificador de documento inválido." };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("documents")
     .update({ status: "lancado" })
@@ -175,5 +176,7 @@ export async function fetchDocumentHistoryAction(
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
   const profile = await getCurrentProfile();
   if (!profile) return [];
-  return getDocumentAuditHistory(documentId);
+  const parsedId = uuidParamSchema.safeParse(documentId);
+  if (!parsedId.success) return [];
+  return getDocumentAuditHistory(parsedId.data);
 }

@@ -14,7 +14,7 @@ export default async function DashboardLayout({
   let pendingAlertsCount = 0;
 
   if (canAccessRoute(profile, "alerts")) {
-    const supabase = createSupabaseServerClient();
+    const supabase = await createSupabaseServerClient();
     const { count } = await supabase
       .from("alerts")
       .select("id", { count: "exact", head: true })

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoginForm } from "@/features/auth/components/login-form";
+import { sanitizeRedirectPath } from "@/lib/auth/redirect";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export const metadata: Metadata = {
@@ -9,14 +10,30 @@ export const metadata: Metadata = {
 };
 
 interface LoginPageProps {
-  searchParams?: {
+  searchParams?: Promise<{
     redirect?: string;
     erro?: string;
-  };
+  }>;
 }
 
-export default function LoginPage({ searchParams }: LoginPageProps) {
-  const configError = !isSupabaseConfigured() || searchParams?.erro === "configuracao";
+function isDemoShowcaseEnabled(): boolean {
+  if (process.env.ENABLE_DEMO_LOGIN === "false") {
+    return false;
+  }
+  const demoPassword =
+    process.env.FISCALDESK_DEMO_PASSWORD?.trim() ||
+    process.env.DEMO_DEFAULT_PASSWORD?.trim() ||
+    "";
+  return demoPassword.length >= 6;
+}
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const configError = !isSupabaseConfigured() || resolvedSearchParams?.erro === "configuracao";
+  const safeRedirect = resolvedSearchParams?.redirect
+    ? sanitizeRedirectPath(resolvedSearchParams.redirect)
+    : undefined;
+  const demoLoginEnabled = !configError && isDemoShowcaseEnabled();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-surface-canvas px-4 py-10">
@@ -32,11 +49,16 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
           <CardHeader>
             <CardTitle>Entrar na plataforma</CardTitle>
             <CardDescription>
-              Use suas credenciais de acesso ou selecione um perfil demonstrativo abaixo.
+              Use suas credenciais de acesso ou explore um dos perfis demonstrativos somente leitura
+              abaixo.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <LoginForm redirectTo={searchParams?.redirect} configError={configError} />
+            <LoginForm
+              redirectTo={safeRedirect}
+              configError={configError}
+              demoLoginEnabled={demoLoginEnabled}
+            />
           </CardContent>
         </Card>
 

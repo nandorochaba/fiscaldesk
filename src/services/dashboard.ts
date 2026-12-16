@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAnalystNameMap } from "@/services/companies";
 import {
   buildAnalystWorkload,
   buildCompetenciaEvolution,
@@ -68,14 +69,15 @@ export interface DashboardData {
 }
 
 export async function getDashboardData(filters: DashboardFilters = {}): Promise<DashboardData> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const now = new Date();
 
   let obQuery = supabase
     .from("obligations")
     .select(
       "id, empresa_id, tipo, competencia, vencimento, status, responsavel_id, entregue_em, empresa:companies!obligations_empresa_id_fkey(razao_social), responsavel:profiles!obligations_responsavel_id_fkey(nome)"
-    );
+    )
+    .limit(1000);
 
   if (filters.responsavel_id) {
     obQuery = obQuery.eq("responsavel_id", filters.responsavel_id);
@@ -84,7 +86,10 @@ export async function getDashboardData(filters: DashboardFilters = {}): Promise<
     obQuery = obQuery.eq("empresa_id", filters.empresa_id);
   }
 
-  let compQuery = supabase.from("companies").select("id, razao_social, regime_tributario, responsavel_id, ativo");
+  let compQuery = supabase
+    .from("companies")
+    .select("id, razao_social, regime_tributario, responsavel_id, ativo")
+    .limit(500);
   if (filters.responsavel_id) {
     compQuery = compQuery.eq("responsavel_id", filters.responsavel_id);
   }
@@ -94,12 +99,20 @@ export async function getDashboardData(filters: DashboardFilters = {}): Promise<
 
   let certQuery = supabase
     .from("certificates")
-    .select("id, empresa_id, tipo, titular, validade, empresa:companies!certificates_empresa_id_fkey(razao_social, responsavel_id)");
+    .select(
+      "id, empresa_id, tipo, titular, validade, empresa:companies!certificates_empresa_id_fkey(razao_social, responsavel_id)"
+    )
+    .limit(500);
   if (filters.empresa_id) {
     certQuery = certQuery.eq("empresa_id", filters.empresa_id);
   }
 
-  const [obRes, compRes, certRes] = await Promise.all([obQuery, compQuery, certQuery]);
+  const [obRes, compRes, certRes, analystNameMap] = await Promise.all([
+    obQuery,
+    compQuery,
+    certQuery,
+    getAnalystNameMap(),
+  ]);
 
   const rawObs = (obRes.data ?? []) as Array<
     Pick<
@@ -124,7 +137,7 @@ export async function getDashboardData(filters: DashboardFilters = {}): Promise<
       responsavel_id: row.responsavel_id,
       entregue_em: row.entregue_em,
       empresa_nome: emp?.razao_social ?? "Empresa",
-      responsavel_nome: resp?.nome ?? "Não atribuído",
+      responsavel_nome: resp?.nome ?? analystNameMap.get(row.responsavel_id) ?? "Não atribuído",
     };
   });
 

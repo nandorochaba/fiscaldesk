@@ -2,31 +2,39 @@ import type { Metadata } from "next";
 import { CertificatesClient } from "@/features/certificates/components/certificates-client";
 import { canPerformAction } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
-import type { CertificateComputedStatus } from "@/lib/domain/certificates";
+import { certificateTypeValues } from "@/schemas/certificate";
+import {
+  parseOptionalEnum,
+  parseOptionalUuid,
+  parsePageNumber,
+  parseSearchQuery,
+} from "@/schemas/filters";
 import { listCertificates } from "@/services/certificates";
 import { listAllScopedCompanies } from "@/services/companies";
-import type { CertificateType } from "@/types/database";
 
 export const metadata: Metadata = { title: "Certificados digitais" };
 
+const CERT_COMPUTED_STATUSES = ["vencido", "vencendo_15", "vencendo_30", "valido"] as const;
+
 interface CertificadosPageProps {
-  searchParams?: {
+  searchParams?: Promise<{
     q?: string;
     empresa_id?: string;
     tipo?: string;
     status?: string;
     page?: string;
-  };
+  }>;
 }
 
 export default async function CertificadosPage({ searchParams }: CertificadosPageProps) {
   const profile = await requireAuthenticatedProfile("certificates");
+  const resolved = searchParams ? await searchParams : undefined;
 
-  const q = searchParams?.q ?? "";
-  const empresaId = searchParams?.empresa_id ?? "";
-  const tipo = (searchParams?.tipo ?? "") as CertificateType | "";
-  const status = (searchParams?.status ?? "") as CertificateComputedStatus | "";
-  const page = Number(searchParams?.page ?? "1") || 1;
+  const q = parseSearchQuery(resolved?.q);
+  const empresaId = parseOptionalUuid(resolved?.empresa_id);
+  const tipo = parseOptionalEnum(resolved?.tipo, certificateTypeValues);
+  const status = parseOptionalEnum(resolved?.status, CERT_COMPUTED_STATUSES);
+  const page = parsePageNumber(resolved?.page);
 
   const [paginated, companies] = await Promise.all([
     listCertificates({

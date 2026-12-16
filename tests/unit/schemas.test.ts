@@ -41,6 +41,16 @@ describe("Validações Zod da Fase 2", () => {
       responsavel_id: validUuid,
     });
     expect(obOk.success).toBe(true);
+
+    const obBadDate = createObligationSchema.safeParse({
+      empresa_id: validUuid,
+      tipo: "das",
+      competencia: "02/2026",
+      vencimento: "2026-02-31",
+      status: "pendente",
+      responsavel_id: validUuid,
+    });
+    expect(obBadDate.success).toBe(false);
   });
 
   it("valida intervalo do dia de vencimento nas regras de obrigações", () => {

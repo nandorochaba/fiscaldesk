@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sanitizeRedirectPath } from "@/lib/auth/redirect";
 import { getSupabasePublicEnv } from "./env";
 
 interface CookieToSet {
@@ -19,9 +20,16 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const pathname = request.nextUrl.pathname;
 
   if (!env) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Configuração do Supabase ausente no servidor." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     if (!isPublicPath(pathname)) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
+      loginUrl.search = "";
       loginUrl.searchParams.set("erro", "configuracao");
       return NextResponse.redirect(loginUrl);
     }
@@ -50,9 +58,20 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   } = await supabase.auth.getUser();
 
   if (!user && !isPublicPath(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Não autenticado." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("redirect", pathname);
+    loginUrl.search = "";
+    const safeRedirect = sanitizeRedirectPath(pathname);
+    if (safeRedirect !== "/") {
+      loginUrl.searchParams.set("redirect", safeRedirect);
+    }
     return NextResponse.redirect(loginUrl);
   }
 
@@ -61,6 +80,10 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     homeUrl.pathname = "/";
     homeUrl.search = "";
     return NextResponse.redirect(homeUrl);
+  }
+
+  if (user && !isPublicPath(pathname)) {
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
   }
 
   return supabaseResponse;

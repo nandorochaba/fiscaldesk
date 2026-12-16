@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/auth/session";
 import { buildAlertsGenerationPlan } from "@/lib/domain/alerts";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { simulateAlertSchema } from "@/schemas/alert";
+import { uuidParamSchema } from "@/schemas/common";
 import { getAlertAuditHistory } from "@/services/alerts";
 import { recordAuditEvent } from "@/services/audit";
 import type {
@@ -28,7 +29,7 @@ export interface AlertGenerationSummary {
 }
 
 async function computeCurrentAlertPlan() {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
 
   const [obRes, certRes, docRes, alertRes] = await Promise.all([
     supabase
@@ -131,7 +132,7 @@ export async function generateAlertsByRulesAction(): Promise<
   const plan = await computeCurrentAlertPlan();
 
   if (plan.toCreate.length > 0) {
-    const supabase = createSupabaseServerClient();
+    const supabase = await createSupabaseServerClient();
     const { data: inserted, error } = await supabase
       .from("alerts")
       .insert(
@@ -149,14 +150,20 @@ export async function generateAlertsByRulesAction(): Promise<
       return { ok: false, message: "Não foi possível gravar os alertas gerados." };
     }
 
-    for (const row of inserted ?? []) {
-      await recordAuditEvent({
-        entidade: "alert",
-        entidadeId: row.id,
-        acao: "alerta_criado_por_regra",
-        atorId: profile.id,
-        detalhes: { modo: "simulacao_demonstrativa" },
-      });
+    const rows = inserted ?? [];
+    const batchSize = 10;
+    for (let i = 0; i < rows.length; i += batchSize) {
+      await Promise.all(
+        rows.slice(i, i + batchSize).map((row) =>
+          recordAuditEvent({
+            entidade: "alert",
+            entidadeId: row.id,
+            acao: "alerta_criado_por_regra",
+            atorId: profile.id,
+            detalhes: { modo: "simulacao_demonstrativa" },
+          })
+        )
+      );
     }
   }
 
@@ -194,7 +201,7 @@ export async function simulateAlertProcessingAction(
   }
 
   const processedAt = new Date().toISOString();
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("alerts")
     .update({
@@ -236,6 +243,8 @@ export async function fetchAlertHistoryAction(
   alertId: string
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
   const profile = await getCurrentProfile();
-  if (!profile) return [];
-  return getAlertAuditHistory(alertId);
+  if (!profile || !canPerformAction(profile, "alerts:read")) return [];
+  const parsedId = uuidParamSchema.safeParse(alertId);
+  if (!parsedId.success) return [];
+  return getAlertAuditHistory(parsedId.data);
 }

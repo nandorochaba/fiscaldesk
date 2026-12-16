@@ -18,7 +18,7 @@ export const createDocumentSchema = z.object({
 export const classifyDocumentSchema = z.object({
   id: z.string().uuid("Identificador do documento inválido."),
   tipo: z.enum(documentTypeValues, {
-    errorMap: () => ({ message: "Selecione um tipo válido para classificação." }),
+    error: "Selecione um tipo válido para classificação.",
   }),
 });
 

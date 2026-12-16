@@ -8,6 +8,7 @@ import {
   resolveEffectiveObligationStatus,
 } from "@/lib/domain/obligations";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { uuidParamSchema } from "@/schemas/common";
 import {
   createObligationSchema,
   generateObligationsSchema,
@@ -56,7 +57,10 @@ export async function createObligationAction(
     entregue_em: entregueEm,
   });
 
-  const supabase = createSupabaseServerClient();
+  const responsavelId =
+    profile.papel === "analista" ? profile.id : parsed.data.responsavel_id;
+
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("obligations")
     .insert({
@@ -65,7 +69,7 @@ export async function createObligationAction(
       competencia: parsed.data.competencia,
       vencimento: parsed.data.vencimento,
       status: effectiveStatus,
-      responsavel_id: parsed.data.responsavel_id,
+      responsavel_id: responsavelId,
       entregue_em: entregueEm,
       observacoes: parsed.data.observacoes || null,
     })
@@ -125,7 +129,7 @@ export async function updateObligationAction(
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const { data: existing } = await supabase
     .from("obligations")
     .select("id, empresa_id, status, entregue_em")
@@ -147,18 +151,23 @@ export async function updateObligationAction(
     entregue_em: nextEntregueEm,
   });
 
-  const { error } = await supabase
+  const responsavelId =
+    profile.papel === "analista" ? profile.id : parsed.data.responsavel_id;
+
+  const { data: updated, error } = await supabase
     .from("obligations")
     .update({
       vencimento: parsed.data.vencimento,
       status: effectiveStatus,
-      responsavel_id: parsed.data.responsavel_id,
+      responsavel_id: responsavelId,
       entregue_em: nextEntregueEm,
       observacoes: parsed.data.observacoes || null,
     })
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .select("id")
+    .single();
 
-  if (error) {
+  if (error || !updated) {
     return { ok: false, message: "Não foi possível atualizar a obrigação." };
   }
 
@@ -201,7 +210,7 @@ export async function registerObligationDeliveryAction(
     return { ok: false, message: "Dados inválidos para registro de entrega." };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const entregueEm = new Date().toISOString();
 
   const { data: updated, error } = await supabase
@@ -245,7 +254,9 @@ export async function fetchObligationHistoryAction(
 ): Promise<Array<AuditEvent & { ator_nome: string }>> {
   const profile = await getCurrentProfile();
   if (!profile) return [];
-  return getObligationAuditHistory(obligationId);
+  const parsedId = uuidParamSchema.safeParse(obligationId);
+  if (!parsedId.success) return [];
+  return getObligationAuditHistory(parsedId.data);
 }
 
 export interface GenerationPreviewData {
@@ -279,7 +290,7 @@ export async function previewMonthlyObligationsAction(
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const [companiesRes, rulesRes, existingRes] = await Promise.all([
     supabase
       .from("companies")
@@ -346,7 +357,7 @@ export async function generateMonthlyObligationsAction(
     };
   }
 
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const [companiesRes, rulesRes, existingRes] = await Promise.all([
     supabase
       .from("companies")

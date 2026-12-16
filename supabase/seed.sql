@@ -7,8 +7,10 @@
 --   Analista 1:  11111111-1111-4111-8111-111111111102 | ana.lima@exemplo.com.br
 --   Analista 2:  11111111-1111-4111-8111-111111111103 | bruno.costa@exemplo.com.br
 --   Analista 3:  11111111-1111-4111-8111-111111111104 | carla.mendes@exemplo.com.br
---   Cliente:     11111111-1111-4111-8111-111111111105 | cliente.alvorada@exemplo.com.br
---   Conta Demo:  11111111-1111-4111-8111-111111111106 | demo@exemplo.com.br
+--   Cliente:            11111111-1111-4111-8111-111111111105 | cliente.alvorada@exemplo.com.br
+--   Demo Admin (RO):    11111111-1111-4111-8111-111111111106 | demo@exemplo.com.br
+--   Demo Analista (RO): 11111111-1111-4111-8111-111111111107 | demo.analista@exemplo.com.br
+--   Demo Cliente (RO):  11111111-1111-4111-8111-111111111108 | demo.cliente@exemplo.com.br
 
 -- 1. Perfis (espelhando os usuários provisionados no Supabase Auth)
 INSERT INTO public.profiles (id, nome, email, papel, empresa_id, is_demo)
@@ -18,7 +20,9 @@ VALUES
   ('11111111-1111-4111-8111-111111111103', 'Bruno Costa', 'bruno.costa@exemplo.com.br', 'analista', NULL, FALSE),
   ('11111111-1111-4111-8111-111111111104', 'Carla Mendes', 'carla.mendes@exemplo.com.br', 'analista', NULL, FALSE),
   ('11111111-1111-4111-8111-111111111105', 'Marcos Vieira (Cliente DEMO)', 'cliente.alvorada@exemplo.com.br', 'cliente', NULL, FALSE),
-  ('11111111-1111-4111-8111-111111111106', 'Visitante Demonstração', 'demo@exemplo.com.br', 'admin', NULL, TRUE)
+  ('11111111-1111-4111-8111-111111111106', 'Visitante Demonstração (Admin)', 'demo@exemplo.com.br', 'admin', NULL, TRUE),
+  ('11111111-1111-4111-8111-111111111107', 'Visitante Demonstração (Analista)', 'demo.analista@exemplo.com.br', 'analista', NULL, TRUE),
+  ('11111111-1111-4111-8111-111111111108', 'Visitante Demonstração (Cliente)', 'demo.cliente@exemplo.com.br', 'cliente', NULL, TRUE)
 ON CONFLICT (id) DO UPDATE SET
   nome = EXCLUDED.nome,
   papel = EXCLUDED.papel,
@@ -41,10 +45,13 @@ VALUES
   ('22222222-2222-4222-8222-222222222212', 'Mirante Distribuidora (DEMO)', '00.000.112/0001-00', 'presumido', 'Distribuição Atacadista', '11111111-1111-4111-8111-111111111104', FALSE)
 ON CONFLICT (id) DO NOTHING;
 
--- Vincula o usuário cliente demonstrativo à empresa Alvorada Comércio (DEMO)
+-- Vincula os usuários cliente (operacional e demo somente leitura) à empresa Alvorada Comércio (DEMO)
 UPDATE public.profiles
 SET empresa_id = '22222222-2222-4222-8222-222222222201'
-WHERE id = '11111111-1111-4111-8111-111111111105';
+WHERE id IN (
+  '11111111-1111-4111-8111-111111111105',
+  '11111111-1111-4111-8111-111111111108'
+);
 
 -- 3. Regras configuráveis demonstrativas de geração de obrigações (não representam calendário oficial)
 INSERT INTO public.obligation_rules (regime_tributario, tipo_obrigacao, dia_vencimento, ativo, descricao)

@@ -4,10 +4,10 @@ import { obligationTypeValues } from "@/schemas/obligation";
 
 export const obligationRuleSchema = z.object({
   regime_tributario: z.enum(taxRegimeValues, {
-    errorMap: () => ({ message: "Selecione um regime tributário válido." }),
+    error: "Selecione um regime tributário válido.",
   }),
   tipo_obrigacao: z.enum(obligationTypeValues, {
-    errorMap: () => ({ message: "Selecione um tipo de obrigação válido." }),
+    error: "Selecione um tipo de obrigação válido.",
   }),
   dia_vencimento: z.coerce
     .number()
