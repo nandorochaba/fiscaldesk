@@ -165,7 +165,7 @@ export function AppShell({ profile, pendingAlertsCount, children }: AppShellProp
             <>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink-primary">FiscalDesk</span>
-                <span className="text-[11px] text-ink-muted tabular-nums">v1.0.0</span>
+                <span className="text-[11px] text-ink-muted tabular-nums">v1.1.0</span>
               </div>
               <div className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-secondary">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
@@ -174,7 +174,7 @@ export function AppShell({ profile, pendingAlertsCount, children }: AppShellProp
             </>
           ) : (
             <span
-              title="FiscalDesk v1.0.0 — Sistema online"
+              title="FiscalDesk v1.1.0 — Sistema online"
               className="h-2.5 w-2.5 rounded-full bg-emerald-500"
             />
           )}
